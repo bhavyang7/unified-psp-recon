@@ -19,10 +19,12 @@ def parse_stripe_file(conn: duckdb.DuckDBPyConnection, contents: bytes, filename
     
     for row in reader:
         # Determine file type and parse accordingly
-        if "balance_change" in filename.lower() or "activity" in filename.lower():
-            count += _parse_activity_row(conn, row)
-        elif "payout" in filename.lower():
+        filename_lower = filename.lower()
+        if "payout" in filename_lower and "balance_change" not in filename_lower and "activity" not in filename_lower:
             count += _parse_payout_row(conn, row)
+        else:
+            # Default to activity row parsing for balance_change, activity, ending_balance, reconciliation, itemized files
+            count += _parse_activity_row(conn, row)
     
     conn.commit()
     
