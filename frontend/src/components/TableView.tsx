@@ -36,8 +36,29 @@ export default function TableView({ data: initialData, columns, loadData }: Tabl
     return <p className="empty-state">No data available</p>;
   }
 
-  const formatValue = (value: any): string => {
+  const formatValue = (value: any, column: string): any => {
     if (value === null || value === undefined) return 'N/A';
+    
+    // Special formatting for reconciliation_status
+    if (column === 'reconciliation_status') {
+      if (value === 'reconciled') {
+        return <span style={{ color: '#28a745', fontWeight: 'bold' }}>✅ Reconciled</span>;
+      } else if (value === 'unreconciled') {
+        return <span style={{ color: '#dc3545', fontWeight: 'bold' }}>⚠️ Unreconciled</span>;
+      } else {
+        return <span style={{ color: '#6c757d' }}>N/A</span>;
+      }
+    }
+    
+    // Format payout_id
+    if (column === 'payout_id') {
+      if (value) {
+        return <span style={{ color: '#28a745' }}>{String(value)}</span>;
+      } else {
+        return <span style={{ color: '#dc3545' }}>—</span>;
+      }
+    }
+    
     if (typeof value === 'number') {
       if (Math.abs(value) >= 1000) {
         return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -62,7 +83,7 @@ export default function TableView({ data: initialData, columns, loadData }: Tabl
           {data.map((row, idx) => (
             <tr key={idx}>
               {columns.map((col) => (
-                <td key={col}>{formatValue(row[col])}</td>
+                <td key={col}>{formatValue(row[col], col)}</td>
               ))}
             </tr>
           ))}

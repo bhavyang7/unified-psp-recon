@@ -155,20 +155,41 @@ async def get_ledger(provider: Optional[str] = None, limit: int = 1000, offset: 
     try:
         if provider == "stripe":
             query_result = conn.execute("""
-                SELECT * FROM stripe_events
+                SELECT 
+                    *,
+                    CASE 
+                        WHEN payout_id IS NOT NULL THEN 'reconciled'
+                        WHEN direction = 'inflow' AND net_amount > 0 THEN 'unreconciled'
+                        ELSE 'n/a'
+                    END as reconciliation_status
+                FROM stripe_events
                 ORDER BY event_datetime DESC
                 LIMIT ? OFFSET ?
             """, [limit, offset])
         elif provider == "adyen":
             query_result = conn.execute("""
-                SELECT * FROM adyen_events
+                SELECT 
+                    *,
+                    CASE 
+                        WHEN payout_id IS NOT NULL THEN 'reconciled'
+                        WHEN direction = 'inflow' AND net_amount > 0 THEN 'unreconciled'
+                        ELSE 'n/a'
+                    END as reconciliation_status
+                FROM adyen_events
                 ORDER BY event_datetime DESC
                 LIMIT ? OFFSET ?
             """, [limit, offset])
         else:
             # Unified view
             query_result = conn.execute("""
-                SELECT * FROM (
+                SELECT 
+                    *,
+                    CASE 
+                        WHEN payout_id IS NOT NULL THEN 'reconciled'
+                        WHEN direction = 'inflow' AND net_amount > 0 THEN 'unreconciled'
+                        ELSE 'n/a'
+                    END as reconciliation_status
+                FROM (
                     SELECT *, 'stripe' as source FROM stripe_events
                     UNION ALL
                     SELECT *, 'adyen' as source FROM adyen_events

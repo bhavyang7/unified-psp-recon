@@ -6,7 +6,12 @@ import duckdb
 from typing import Dict, List, Any
 import uuid
 import json
-from .enhanced import match_charges_to_balance_transactions, match_refunds_to_balance_transactions, link_events_to_payouts
+from .enhanced import (
+    match_charges_to_balance_transactions, 
+    match_refunds_to_balance_transactions, 
+    link_stripe_events_to_payouts,
+    link_adyen_events_to_payouts
+)
 
 
 def reconcile_stripe(conn: duckdb.DuckDBPyConnection) -> Dict[str, Any]:
@@ -93,7 +98,7 @@ def reconcile_stripe(conn: duckdb.DuckDBPyConnection) -> Dict[str, Any]:
     # Run enhanced reconciliation
     charge_matching = match_charges_to_balance_transactions(conn)
     refund_matching = match_refunds_to_balance_transactions(conn)
-    payout_linking = link_events_to_payouts(conn)
+    payout_linking = link_stripe_events_to_payouts(conn)
     
     conn.commit()
     
@@ -275,6 +280,9 @@ def reconcile_adyen(conn: duckdb.DuckDBPyConnection) -> Dict[str, Any]:
             })
         ])
     
+    # Run enhanced reconciliation - link events to payouts
+    payout_linking = link_adyen_events_to_payouts(conn)
+    
     conn.commit()
     
     return {
@@ -292,7 +300,8 @@ def reconcile_adyen(conn: duckdb.DuckDBPyConnection) -> Dict[str, Any]:
         "missing_settlements": [{"id": r[0], "reference": r[1], "merchant_ref": r[2], "date": str(r[3]), "amount": float(r[4]), "currency": r[5], "batch": r[6]} for r in missing_settlements],
         "fee_discrepancies": [{"id": r[0], "reference": r[1], "date": str(r[2]), "gross": float(r[3]), "fee": float(r[4]), "net": float(r[5]), "difference": float(r[6])} for r in fee_discrepancies],
         "batch_mismatches": [{"batch_id": r[0], "batch_total": float(r[1]), "event_count": r[2]} for r in batch_mismatches],
-        "missing_payouts": [{"id": r[0], "reference": r[1], "date": str(r[2]), "amount": float(r[3]), "currency": r[4], "batch": r[5]} for r in missing_payouts]
+        "missing_payouts": [{"id": r[0], "reference": r[1], "date": str(r[2]), "amount": float(r[3]), "currency": r[4], "batch": r[5]} for r in missing_payouts],
+        "payout_linking": payout_linking
     }
 
 

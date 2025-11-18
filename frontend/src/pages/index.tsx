@@ -7,6 +7,8 @@ import { getReconciliation, getStats, exportAll, ReconciliationSummary, Stats } 
 export default function Home() {
   const [reconciliation, setReconciliation] = useState<ReconciliationSummary | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [stripeReconciliation, setStripeReconciliation] = useState<ReconciliationSummary | null>(null);
+  const [adyenReconciliation, setAdyenReconciliation] = useState<ReconciliationSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'mismatches' | 'ledger'>('overview');
   const [selectedProvider, setSelectedProvider] = useState<string>('unified');
@@ -15,12 +17,28 @@ export default function Home() {
     setLoading(true);
     try {
       const provider = selectedProvider === 'unified' ? undefined : selectedProvider;
-      const [reconData, statsData] = await Promise.all([
+      const promises: Promise<any>[] = [
         getReconciliation(provider),
         getStats(),
-      ]);
-      setReconciliation(reconData);
-      setStats(statsData);
+      ];
+      
+      // If unified view, also load individual provider reconciliations
+      if (selectedProvider === 'unified') {
+        promises.push(getReconciliation('stripe'));
+        promises.push(getReconciliation('adyen'));
+      }
+      
+      const results = await Promise.all(promises);
+      setReconciliation(results[0]);
+      setStats(results[1]);
+      
+      if (selectedProvider === 'unified') {
+        setStripeReconciliation(results[2]);
+        setAdyenReconciliation(results[3]);
+      } else {
+        setStripeReconciliation(null);
+        setAdyenReconciliation(null);
+      }
     } catch (error: any) {
       console.error('Error loading data:', error);
       const errorMessage = error.response?.data?.detail || error.message || 'Unknown error';
@@ -151,7 +169,97 @@ export default function Home() {
             <h2>Reconciliation Summary</h2>
             {reconciliation.providers ? (
               <>
-                <p><strong>Total Providers:</strong> {reconciliation.total_providers}</p>
+                {/* Unified View - Show provider breakdown with reconciliation info */}
+                <div style={{ 
+                  marginBottom: '20px', 
+                  padding: '15px', 
+                  backgroundColor: '#e7f3ff',
+                  border: '2px solid #0070f3',
+                  borderRadius: '8px'
+                }}>
+                  <h3 style={{ marginTop: 0 }}>📊 Multi-Provider Reconciliation Summary</h3>
+                  <p><strong>Total Providers:</strong> {reconciliation.total_providers}</p>
+                </div>
+                
+                {/* Show reconciliation status for each provider */}
+                {stripeReconciliation && (
+                  <div style={{ 
+                    marginBottom: '20px', 
+                    padding: '15px', 
+                    backgroundColor: stripeReconciliation.missing_payouts_count === 0 ? '#d4edda' : '#fff3cd',
+                    border: `2px solid ${stripeReconciliation.missing_payouts_count === 0 ? '#28a745' : '#ffc107'}`,
+                    borderRadius: '8px'
+                  }}>
+                    <h3 style={{ marginTop: 0, marginBottom: '10px' }}>💳 Stripe Reconciliation Status</h3>
+                    <p style={{ fontSize: '16px', marginBottom: '10px' }}>
+                      <strong>Status:</strong>{' '}
+                      <span style={{
+                        color: stripeReconciliation.missing_payouts_count === 0 ? '#28a745' : '#dc3545',
+                        fontWeight: 'bold'
+                      }}>
+                        {stripeReconciliation.missing_payouts_count === 0 
+                          ? '✅ All Reconciled' 
+                          : `⚠️ ${stripeReconciliation.missing_payouts_count || 0} Unreconciled Transactions`}
+                      </span>
+                    </p>
+                    {stripeReconciliation.payout_linking && (
+                      <div style={{ marginTop: '10px', padding: '10px', backgroundColor: 'white', borderRadius: '4px' }}>
+                        <p style={{ marginBottom: '8px', fontWeight: 'bold' }}>Payout Linking Results:</p>
+                        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+                          <span style={{ color: '#28a745' }}>
+                            ✅ Linked: <strong>{stripeReconciliation.payout_linking.linked_count || 0}</strong> transactions
+                          </span>
+                          <span style={{ color: '#dc3545' }}>
+                            ⚠️ Unmatched Payouts: <strong>{stripeReconciliation.payout_linking.unmatched_payouts_count || 0}</strong>
+                          </span>
+                          <span style={{ color: '#dc3545' }}>
+                            ⚠️ Unmatched Transactions: <strong>{stripeReconciliation.payout_linking.unmatched_transactions_count || 0}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                
+                {adyenReconciliation && (
+                  <div style={{ 
+                    marginBottom: '20px', 
+                    padding: '15px', 
+                    backgroundColor: adyenReconciliation.missing_payouts_count === 0 ? '#d4edda' : '#fff3cd',
+                    border: `2px solid ${adyenReconciliation.missing_payouts_count === 0 ? '#28a745' : '#ffc107'}`,
+                    borderRadius: '8px'
+                  }}>
+                    <h3 style={{ marginTop: 0, marginBottom: '10px' }}>🌍 Adyen Reconciliation Status</h3>
+                    <p style={{ fontSize: '16px', marginBottom: '10px' }}>
+                      <strong>Status:</strong>{' '}
+                      <span style={{
+                        color: adyenReconciliation.missing_payouts_count === 0 ? '#28a745' : '#dc3545',
+                        fontWeight: 'bold'
+                      }}>
+                        {adyenReconciliation.missing_payouts_count === 0 
+                          ? '✅ All Reconciled' 
+                          : `⚠️ ${adyenReconciliation.missing_payouts_count || 0} Unreconciled Transactions`}
+                      </span>
+                    </p>
+                    {adyenReconciliation.payout_linking && (
+                      <div style={{ marginTop: '10px', padding: '10px', backgroundColor: 'white', borderRadius: '4px' }}>
+                        <p style={{ marginBottom: '8px', fontWeight: 'bold' }}>Payout Linking Results:</p>
+                        <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+                          <span style={{ color: '#28a745' }}>
+                            ✅ Linked: <strong>{adyenReconciliation.payout_linking.linked_count || 0}</strong> transactions
+                          </span>
+                          <span style={{ color: '#dc3545' }}>
+                            ⚠️ Unmatched Payouts: <strong>{adyenReconciliation.payout_linking.unmatched_payouts_count || 0}</strong>
+                          </span>
+                          <span style={{ color: '#dc3545' }}>
+                            ⚠️ Unmatched Batches: <strong>{adyenReconciliation.payout_linking.unmatched_batches_count || 0}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                
                 <TableView
                   data={reconciliation.providers}
                   columns={['provider', 'total_events', 'total_gross', 'total_fees', 'total_net']}
@@ -159,11 +267,63 @@ export default function Home() {
               </>
             ) : (
               <>
+                {/* Reconciliation Status Banner */}
+                <div style={{ 
+                  marginBottom: '20px', 
+                  padding: '15px', 
+                  backgroundColor: reconciliation.missing_payouts_count === 0 ? '#d4edda' : '#fff3cd',
+                  border: `2px solid ${reconciliation.missing_payouts_count === 0 ? '#28a745' : '#ffc107'}`,
+                  borderRadius: '8px'
+                }}>
+                  <h3 style={{ marginTop: 0, marginBottom: '10px' }}>📊 Reconciliation Status</h3>
+                  <p style={{ fontSize: '18px', marginBottom: '10px' }}>
+                    <strong>Status:</strong>{' '}
+                    <span style={{
+                      color: reconciliation.missing_payouts_count === 0 ? '#28a745' : '#dc3545',
+                      fontWeight: 'bold',
+                      fontSize: '20px'
+                    }}>
+                      {reconciliation.missing_payouts_count === 0 
+                        ? '✅ All Reconciled' 
+                        : `⚠️ ${reconciliation.missing_payouts_count || 0} Unreconciled Transactions`}
+                    </span>
+                  </p>
+                  {reconciliation.payout_linking && (
+                    <div style={{ marginTop: '10px', padding: '10px', backgroundColor: 'white', borderRadius: '4px' }}>
+                      <p style={{ marginBottom: '8px', fontWeight: 'bold' }}>Payout Linking Results:</p>
+                      <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+                        <span style={{ color: '#28a745' }}>
+                          ✅ Linked: <strong>{reconciliation.payout_linking.linked_count || 0}</strong> transactions
+                        </span>
+                        <span style={{ color: '#dc3545' }}>
+                          ⚠️ Unmatched Payouts: <strong>{reconciliation.payout_linking.unmatched_payouts_count || 0}</strong>
+                        </span>
+                        <span style={{ color: '#dc3545' }}>
+                          ⚠️ Unmatched Transactions: <strong>{reconciliation.payout_linking.unmatched_transactions_count || 0}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Summary Stats */}
                 <div style={{ marginBottom: '20px' }}>
-                  <p><strong>Total Events:</strong> {reconciliation.total_events || 0}</p>
-                  <p><strong>Total Gross:</strong> ${(reconciliation.total_gross || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                  <p><strong>Total Fees:</strong> ${(reconciliation.total_fees || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                  <p><strong>Total Net:</strong> ${(reconciliation.total_net || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                  <h3>Summary Statistics</h3>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
+                    <div>
+                      <p><strong>Total Events:</strong> {reconciliation.total_events || 0}</p>
+                      <p><strong>Total Gross:</strong> ${(reconciliation.total_gross || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    </div>
+                    <div>
+                      <p><strong>Total Fees:</strong> ${(reconciliation.total_fees || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                      <p><strong>Total Net:</strong> ${(reconciliation.total_net || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                    </div>
+                    {reconciliation.total_payouts !== undefined && (
+                      <div>
+                        <p><strong>Total Payouts:</strong> {reconciliation.total_payouts}</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
                 {reconciliation.missing_payouts_count !== undefined && reconciliation.missing_payouts_count > 0 && (
                   <div style={{ marginBottom: '20px' }}>
@@ -216,7 +376,7 @@ export default function Home() {
             <h2>Events Ledger</h2>
             <TableView
               data={[]}
-              columns={['provider', 'provider_event_type', 'psp_reference', 'event_datetime', 'gross_amount', 'fee_amount', 'net_amount', 'currency', 'direction']}
+              columns={['provider', 'provider_event_type', 'psp_reference', 'event_datetime', 'gross_amount', 'fee_amount', 'net_amount', 'currency', 'direction', 'payout_id', 'reconciliation_status']}
               loadData={async () => {
                 const { getLedger } = await import('../lib/api');
                 const provider = selectedProvider === 'unified' ? undefined : selectedProvider;
